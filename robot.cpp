@@ -1,0 +1,46 @@
+#include "robot.h"
+
+Robot::Robot(Role r, Position s) {
+    role = r;
+    start = s;
+    pos = s;
+}
+
+// Target of the last Move, or the start tile if there are no Moves
+Position Robot::plannedEnd() const {
+    for (int i = (int)plan.size() - 1; i >= 0; i--) {
+        if (!plan[i].isWait)
+            return plan[i].target;
+    }
+    return start;
+}
+
+bool Robot::addRoute(const Map& map, Position goal) {
+    vector<Position> path;
+    if (!findPath(map, plannedEnd(), goal, path))
+        return false;                 // rejected: plan stays unchanged
+
+    for (int i = 0; i < (int)path.size(); i++) {
+        Command c;
+        c.isWait = false;
+        c.target = path[i];
+        plan.push_back(c);
+    }
+    return true;                      // empty path = zero moves added
+}
+
+void Robot::addWait() {
+    Command c;
+    c.isWait = true;
+    plan.push_back(c);
+}
+
+void Robot::clearPlan() {
+    plan.clear();
+}
+
+void Robot::startRun() {
+    run = queue<Command>();           // empty the queue first
+    for (int i = 0; i < (int)plan.size(); i++)
+        run.push(plan[i]);
+}
