@@ -72,10 +72,24 @@
 #include "game.h"
 using namespace std;
 
-// Set the three plans for the successful mission (manual's Task 4 plan)
-void setSuccessPlan(Game& game) {
+string resultText(Result r) {
+    switch (r) {
+        case Result::Planning: return "Planning";
+        case Result::Running:  return "Running";
+        case Result::Won:      return "WON";
+        case Result::Failed:   return "FAILED";
+    }
+    return "Unknown";
+}
+
+void clearAllPlans(Game& game) {
     for (int i = 0; i < 3; i++)
         game.robots[i].clearPlan();
+}
+
+// The original successful plan from the manual
+void setSuccessPlan(Game& game) {
+    clearAllPlans(game);
 
     game.robots[0].addRoute(game.map, {1, 1});   // Engineer: B2
     game.robots[0].addWait();
@@ -87,55 +101,90 @@ void setSuccessPlan(Game& game) {
     game.robots[2].addRoute(game.map, {2, 4});   // Runner: B3, C3, D3, E3
 }
 
-// Set a plan where the Engineer leaves the plate too early (no waits)
-void setBlockedPlan(Game& game) {
-    for (int i = 0; i < 3; i++)
-        game.robots[i].clearPlan();
-
-    game.robots[0].addRoute(game.map, {1, 1});   // Engineer: B2
-    game.robots[0].addRoute(game.map, {1, 0});   // Engineer: A2 (leaves at once)
-
-    game.robots[1].addRoute(game.map, {3, 1});   // Scout: B4
-
-    game.robots[2].addRoute(game.map, {2, 4});   // Runner: B3, C3, D3, E3
-}
-
 void runToEnd(Game& game) {
     while (game.result == Result::Planning || game.result == Result::Running)
         game.stepTick();
 }
 
+void summary(const string& name, Game& game) {
+    cout << ">>> " << name << ": " << resultText(game.result)
+         << " at tick " << game.tick << endl << endl;
+}
+
 int main() {
     Game game(Map::fixedMap());
 
-    // ---------- Test 1: successful run ----------
-    cout << " Test 1: successful run " << endl;
+    // ----- 1. Successful plan -----
+    cout << "===== 1. Successful plan =====" << endl;
+    game.reset();
     setSuccessPlan(game);
     runToEnd(game);
-    cout << "Finished at tick " << game.tick << endl << endl;      // 4, WON
+    summary("Successful plan", game);             // WON at tick 4
 
-    vector<string> firstLog = game.log;                            // save the history
-
-    // ---------- Test 2: reset ----------
-    cout << " Test 2: reset" << endl;
+    // ----- 2. Failed plan: both Engineer waits removed -----
+    cout << "===== 2. Failed plan (no Engineer waits) =====" << endl;
     game.reset();
-    cout << "Tick: " << game.tick << endl;                                        // 0
-    cout << "History cleared: " << (game.log.empty() ? "yes" : "no") << endl;     // yes
-    cout << "Runner back at A3: "
-         << (game.robots[2].pos == game.map.runnerStart ? "yes" : "no") << endl;  // yes
-    cout << "Engineer plan kept: " << game.robots[0].plan.size() << " commands" << endl;  // 4
-    cout << "Queues empty until run: " << game.robots[0].run.size() << endl << endl;      // 0
-
-    // ---------- Test 3: run again, queues rebuilt, same result ----------
-    cout << " Test 3: run again after reset" << endl;
+    setSuccessPlan(game);
+    game.robots[0].clearPlan();
+    game.robots[0].addRoute(game.map, {1, 1});    // B2
+    game.robots[0].addRoute(game.map, {1, 0});    // A2
     runToEnd(game);
-    cout << "Same events as first run: " << (game.log == firstLog ? "yes" : "no") << endl << endl;
+    summary("No waits", game);                    // FAILED at tick 12
 
-    // ---------- Test 4: blocked move ----------
-    cout << " Test 4: blocked move (no Engineer waits) " << endl;
+    // ----- 3. Repaired plan: fewest waits (1) -----
+    cout << "===== 3. Repaired plan (1 Engineer wait) =====" << endl;
     game.reset();
-    setBlockedPlan(game);
+    setSuccessPlan(game);
+    game.robots[0].clearPlan();
+    game.robots[0].addRoute(game.map, {1, 1});    // B2
+    game.robots[0].addWait();
+    game.robots[0].addRoute(game.map, {1, 0});    // A2
     runToEnd(game);
+    summary("1 wait", game);                      // WON at tick 4
+
+    // ----- 4a. Clear the Scout plan -----
+    cout << "===== 4a. Scout plan cleared =====" << endl;
+    game.reset();
+    setSuccessPlan(game);
+    game.robots[1].clearPlan();
+    runToEnd(game);
+    summary("Scout cleared", game);               // WON at tick 5
+
+    // ----- 4b. Delay the Scout by one tick -----
+    cout << "===== 4b. Scout delayed one tick =====" << endl;
+    game.reset();
+    setSuccessPlan(game);
+    game.robots[1].clearPlan();
+    game.robots[1].addWait();
+    game.robots[1].addRoute(game.map, {3, 1});    // B4
+    runToEnd(game);
+    summary("Scout delayed", game);               // FAILED at tick 12
+
+    // ----- 4c. Append waypoint C2 (a wall) -----
+    cout << "===== 4c. Append C2 =====" << endl;
+    game.reset();
+    setSuccessPlan(game);
+    int before = game.robots[2].plan.size();
+    bool accepted = game.robots[2].addRoute(game.map, {1, 2});
+    cout << "C2 accepted: " << (accepted ? "yes" : "no") << endl;                  // no
+    cout << "Runner commands before: " << before
+         << ", after: " << game.robots[2].plan.size() << endl << endl;             // 4, 4
+
+    // ----- 4d. Reset and repeat -----
+    cout << "===== 4d. Reset and repeat =====" << endl;
+    game.reset();
+    setSuccessPlan(game);
+    runToEnd(game);
+    vector<string> firstLog = game.log;
+    int firstTick = game.tick;
+    Result firstResult = game.result;
+
+    game.reset();
+    runToEnd(game);                               // plans were kept by reset
+    cout << "Same events: " << (game.log == firstLog ? "yes" : "no") << endl;
+    cout << "Same outcome: "
+         << ((game.tick == firstTick && game.result == firstResult) ? "yes" : "no")
+         << endl;
 
     return 0;
 }
