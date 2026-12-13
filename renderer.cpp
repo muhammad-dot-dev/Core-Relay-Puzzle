@@ -10,11 +10,12 @@ static const Color BAD_RED    = {176, 48, 48, 255};
 static const Color GOLD_DARK  = {214, 150, 20, 255};
 static const Color GOLD_LIGHT = {255, 222, 90, 255};
 
-// ---------- font and scale ----------
+// font and scale
 static Font gFont;
 static bool gFontIsCustom = false;
 static float gScale = 1.0f;
 
+// Loads the Required Font if not found then use default RayLIB
 void loadUiFont() {
     const char* calibriPath = "C:/Windows/Fonts/calibri.ttf";
 
@@ -55,7 +56,7 @@ void drawText(const std::string& text, float x, float y, float size, Color color
     DrawTextEx(gFont, text.c_str(), position, size, size * 0.03f, color);
 }
 
-// ---------- small helpers ----------
+// Helper Functions
 static Vector2 makePoint(float x, float y) {
     Vector2 point;
     point.x = x;
@@ -76,8 +77,7 @@ static std::string tileLabel(Position tile) {
     return std::string(1, (char)('A' + tile.col)) + std::to_string(tile.row + 1);
 }
 
-static void drawTextCentered(const std::string& text, float centerX, float centerY,
-                             float fontSize, Color color) {
+static void drawTextCentered(const std::string& text, float centerX, float centerY, float fontSize, Color color) {
     float width = textWidth(text, fontSize);
     drawText(text, centerX - width / 2.0f, centerY - fontSize / 2.0f, fontSize, color);
 }
@@ -90,7 +90,7 @@ static float fitFontSize(const std::string& text, float maxWidth, float largestS
     return size;
 }
 
-// ---------- terrain tiles ----------
+//  Draws terrain tiles
 static void drawFloorTile(float x, float y, float tileSize) {
     // shiny grey: vertical gradient plus a glossy highlight on the upper half
     DrawRectangleGradientV((int)x, (int)y, (int)tileSize, (int)tileSize,
@@ -107,7 +107,7 @@ static void drawWallTile(float x, float y, float tileSize) {
     DrawRectangleLinesEx(makeRect(x, y, tileSize, tileSize), 1, Color{40, 42, 48, 255});
 }
 
-// ---------- icons (x, y = top-left corner of the tile, s = tile size) ----------
+//  icons (x, y = top-left corner of the tile, s = tile size) 
 static void drawGateIcon(float x, float y, float s, bool open) {
     Color mainColor = open ? GOOD_GREEN : BAD_RED;
 
@@ -118,6 +118,7 @@ static void drawGateIcon(float x, float y, float s, bool open) {
     DrawRectangleRec(makeRect(x + 0.74f * s, y + 0.12f * s, 0.12f * s, 0.76f * s), mainColor);
     DrawRectangleRec(makeRect(x + 0.14f * s, y + 0.12f * s, 0.72f * s, 0.08f * s), mainColor);
 
+    // If gate is open , change the gate icon 
     if (open) {
         // bars pulled up into the beam, plus a ">" showing the way is free
         for (int i = 0; i < 4; i++) {
@@ -130,7 +131,7 @@ static void drawGateIcon(float x, float y, float s, bool open) {
                    makePoint(x + 0.42f * s, y + 0.70f * s), 0.05f * s, mainColor);
     }
     else {
-        // bars down across the gap
+        // bars down across the gap if  gate is closed
         for (int i = 0; i < 4; i++) {
             float barX = x + (0.31f + 0.12f * i) * s;
             DrawRectangleRec(makeRect(barX, y + 0.20f * s, 0.05f * s, 0.68f * s), mainColor);
@@ -187,6 +188,7 @@ static void drawSwitchIcon(float x, float y, float s, bool on) {
     DrawCircleV(pivot, 0.05f * s, Color{150, 154, 161, 255});
 }
 
+// Draws the exit icon
 static void drawExitIcon(float x, float y, float s) {
     DrawRectangleRec(makeRect(x, y, s, s), Fade(GOOD_GREEN, 0.12f));
 
@@ -200,12 +202,15 @@ static void drawExitIcon(float x, float y, float s) {
     drawTextCentered("EXIT", x + s / 2.0f, y + 0.88f * s, 0.18f * s, GOOD_GREEN);
 }
 
+
+// Draws the parking mark
 static void drawParkingMark(float x, float y, float s) {
     DrawRectangleLinesEx(makeRect(x + 0.06f * s, y + 0.06f * s, 0.88f * s, 0.88f * s),
                          2, Color{230, 170, 30, 255});
     drawTextCentered("PARK", x + s / 2.0f, y + 0.14f * s, 0.18f * s, Color{200, 140, 20, 255});
 }
 
+// Renders the core icon
 static void drawCoreIcon(float centerX, float centerY, float radius) {
     Vector2 center = makePoint(centerX, centerY);
     DrawPoly(center, 6, radius, 0.0f, GOLD_DARK);
@@ -214,6 +219,7 @@ static void drawCoreIcon(float centerX, float centerY, float radius) {
     DrawPolyLines(center, 6, radius, 0.0f, Color{150, 100, 10, 255});
 }
 
+// render cart icon
 static void drawCartIcon(float x, float y, float s, bool moving) {
     Color bodyColor = moving ? Color{240, 170, 30, 255} : Color{95, 125, 175, 255};
     Color darkColor = {60, 60, 66, 255};
@@ -249,7 +255,7 @@ static void drawCartIcon(float x, float y, float s, bool moving) {
     }
 }
 
-// ---------- robots ----------
+// Rendering  robots using circle shape of raylib
 static Color robotColor(Role role) {
     switch (role) {
         case Role::Engineer: return Color{66, 133, 244, 255};
@@ -284,7 +290,7 @@ static void drawRobot(const Robot& robot, const BoardLayout& layout, bool carryi
         drawCoreIcon(centerX + radius * 0.8f, centerY - radius * 0.8f, radius * 0.38f);
 }
 
-// ---------- layout ----------
+// layout
 BoardLayout computeLayout(const Map& map) {
     // The board lives in the upper-left part of the screen
     float screenWidth = (float)GetScreenWidth();
@@ -293,7 +299,7 @@ BoardLayout computeLayout(const Map& map) {
     float areaX = 0.07f * screenWidth;
     float areaY = 0.12f * screenHeight;
     float areaWidth = 0.54f * screenWidth;
-    float areaHeight = 0.56f * screenHeight;
+        float areaHeight = 0.45f * screenHeight;    
 
     BoardLayout layout;
     layout.tileSize = (int)std::min(areaWidth / map.cols, areaHeight / map.rows);
@@ -302,18 +308,18 @@ BoardLayout computeLayout(const Map& map) {
     return layout;
 }
 
-// ---------- mouse position to tile ----------
+// Checking mouse position to tile
 bool screenToTile(const BoardLayout& layout, const Map& map, Vector2 mouse, Position& tile) {
-    // 1. Subtract the board origin
+    //  Subtract the board origin
     float relativeX = mouse.x - layout.originX;
     float relativeY = mouse.y - layout.originY;
 
-    // 2. Check the click is inside the board BEFORE converting
+    // Check the click is inside the board before converting
     //    (a cast to int rounds toward zero, so negatives must be rejected first)
     if (relativeX < 0 || relativeY < 0)
         return false;
 
-    // 3. Divide by the tile size and round down: x gives the column, y gives the row
+    // Divide by the tile size and round down x gives the column, y gives the row
     int column = (int)(relativeX / layout.tileSize);
     int row = (int)(relativeY / layout.tileSize);
 
@@ -325,19 +331,19 @@ bool screenToTile(const BoardLayout& layout, const Map& map, Vector2 mouse, Posi
     return true;
 }
 
-// ---------- planned routes ----------
+// planned routes 
 static Vector2 tileCenter(const BoardLayout& layout, Position tile, float offset) {
     float s = (float)layout.tileSize;
     return makePoint(layout.originX + tile.col * s + s / 2.0f + offset,
                      layout.originY + tile.row * s + s / 2.0f + offset);
 }
 
-// badgesPass = false draws the lines (under the robots).
-// badgesPass = true draws the numbered badges for the selected robot (over the robots).
+// badgesPass false then draws the lines (under the robots).
+// if badgesPass is true then draws the numbered badges for the selected robot (over the robots).
 static void drawRoute(const Robot& robot, int robotIndex, const BoardLayout& layout,
                       bool selected, bool badgesPass) {
     float s = (float)layout.tileSize;
-    float offset = (robotIndex - 1) * 0.07f * s;     // keeps the three routes from overlapping
+    float offset = (robotIndex - 1) * 0.07f * s;     // keeps the three routes from overlapping by giving them different heights
     Color color = robotColor(robot.role);
     if (!selected) color = Fade(color, 0.55f);
     float thickness = (selected ? 0.10f : 0.05f) * s;
@@ -374,7 +380,7 @@ static void drawRoute(const Robot& robot, int robotIndex, const BoardLayout& lay
     }
 }
 
-// ---------- the board ----------
+// the board layotu drawing
 void drawBoard(const Game& game, const BoardLayout& layout, int selectedRobot) {
     const Map& map = game.map;
     float s = (float)layout.tileSize;
@@ -445,8 +451,18 @@ void drawBoard(const Game& game, const BoardLayout& layout, int selectedRobot) {
         DrawRectangleRec(hoverRect, Fade(hoverColor, 0.22f));
         DrawRectangleLinesEx(hoverRect, 3, hoverColor);
     }
+    // blocked destinations from the last tick 
+    for (int i = 0; i < 3; i++) {
+        if (!game.blocked[i]) continue;
 
-    // core on the floor (until the Runner picks it up)
+        Position target = game.blockedTarget[i];
+        Rectangle blockedRect = makeRect(layout.originX + target.col * s,
+                                         layout.originY + target.row * s, s, s);
+        DrawRectangleRec(blockedRect, Fade(BAD_RED, 0.30f));
+        DrawRectangleLinesEx(blockedRect, 4, BAD_RED);
+    }
+
+    // core on the floor until the Runner picks it up
     if (!game.hasCore) {
         float coreX = layout.originX + map.core.col * s + s / 2.0f;
         float coreY = layout.originY + map.core.row * s + s / 2.0f;
@@ -457,11 +473,11 @@ void drawBoard(const Game& game, const BoardLayout& layout, int selectedRobot) {
     drawCartIcon(layout.originX + game.cart.col * s, layout.originY + game.cart.row * s,
                  s, cartIsMoving);
 
-    // planned route lines (under the robots)
+    // planned route lines drawn under the robots
     for (int i = 0; i < 3; i++)
         drawRoute(game.robots[i], i, layout, i == selectedRobot, false);
 
-    // selection highlight (gold tile outline and ring around the robot)
+    // selection highlight gold tile outline and ring around the robot
     if (selectedRobot != -1) {
         const Robot& chosen = game.robots[selectedRobot];
         float tileX = layout.originX + chosen.pos.col * s;
@@ -473,15 +489,32 @@ void drawBoard(const Game& game, const BoardLayout& layout, int selectedRobot) {
                  0.37f * s, 0.45f * s, 0.0f, 360.0f, 48, gold);
     }
 
-    // robots on top (index 2 is the Runner)
+    // robots on top (index 2 is the runner)
     for (int i = 0; i < 3; i++)
         drawRobot(game.robots[i], layout, i == 2 && game.hasCore);
+
+    // cause tags above the blocked tiles
+    for (int i = 0; i < 3; i++) {
+        if (!game.blocked[i]) continue;
+
+        Position target = game.blockedTarget[i];
+        std::string tagText = game.robots[i].roleName() + ": " + game.blockedCause[i];
+        float tagSize = std::max(0.17f * s, 13.0f * gScale);
+        float tagWidth = textWidth(tagText, tagSize) + 14.0f * gScale;
+        float tagHeight = tagSize + 8.0f * gScale;
+        float tagX = layout.originX + target.col * s + s / 2.0f - tagWidth / 2.0f;
+        float tagY = layout.originY + target.row * s - tagHeight - 2.0f;
+
+        DrawRectangleRounded(makeRect(tagX, tagY, tagWidth, tagHeight), 0.4f, 6, BAD_RED);
+        drawTextCentered(tagText, tagX + tagWidth / 2.0f, tagY + tagHeight / 2.0f,
+                         tagSize, WHITE);
+    }
 
     // numbered badges for the selected robot's route
     if (selectedRobot != -1)
         drawRoute(game.robots[selectedRobot], selectedRobot, layout, true, true);
 }
-// ---------- status panel ----------
+// status panel 
 static void drawInfoLine(const std::string& label, const std::string& value,
                          float x, float y, Color valueColor) {
     float size = 20.0f * gScale;
@@ -529,7 +562,7 @@ void drawStatusPanel(const Game& game, const std::string& mapDescription, float 
     drawInfoLine("Core", coreText, panelX, lineY, game.hasCore ? GOLD_DARK : TEXT_DARK);
 }
 
-// ---------- legend ----------
+//  legend Panel
 void drawLegend(float legendX, float legendY) {
     drawText("Legend", legendX, legendY, 28.0f * gScale, TEXT_DARK);
     DrawLineEx(makePoint(legendX, legendY + 36.0f * gScale),
@@ -576,7 +609,7 @@ void drawLegend(float legendX, float legendY) {
     drawText("Exit", column2 + textOffsetX, y + textOffsetY, textSize, TEXT_DARK);
 }
 
-// ---------- buttons and text box ----------
+//  buttons and text box 
 bool isClicked(Rectangle bounds) {
     return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
            CheckCollisionPointRec(GetMousePosition(), bounds);
@@ -611,22 +644,36 @@ void drawTextBox(Rectangle bounds, const std::string& text, bool focused) {
 }   
 
 
-// ---------- command rows ----------
+//  command rows
 Rectangle commandRowBounds(int robotIndex, float x, float y, float width, float rowHeight) {
     return makeRect(x, y + robotIndex * (rowHeight + 5.0f * gScale), width, rowHeight);
+}
+
+static std::string nextCommandText(const Game& game, const Robot& robot) {
+    if (game.result == Result::Planning) {
+        if (robot.plan.empty()) return "none";
+        const Command& first = robot.plan.front();
+        return first.isWait ? "Wait" : "Move " + tileLabel(first.target);
+    }
+
+    if (robot.run.empty()) return "none";
+    const Command& front = robot.run.front();
+    return front.isWait ? "Wait" : "Move " + tileLabel(front.target);
 }
 
 void drawCommandRows(const Game& game, int selectedRobot,
                      float x, float y, float width, float rowHeight) {
     float textSize = rowHeight * 0.48f;
-
-    // Same header width for every row so the chips line up
     float headerWidth = rowHeight * 0.95f + textWidth("Engineer", textSize) + 16.0f * gScale;
+    float reserve = 230.0f * gScale;                 // space on the right for Next / Blocked
+    bool started = (game.result != Result::Planning);
+    Color gold = {255, 196, 0, 255};
 
     for (int i = 0; i < 3; i++) {
         const Robot& robot = game.robots[i];
         Rectangle bounds = commandRowBounds(i, x, y, width, rowHeight);
         bool selected = (i == selectedRobot);
+        bool isBlocked = started && game.blocked[i];
         Color color = robotColor(robot.role);
 
         // row background
@@ -640,18 +687,33 @@ void drawCommandRows(const Game& game, int selectedRobot,
         drawText(robot.roleName(), bounds.x + rowHeight * 0.95f,
                  bounds.y + rowHeight / 2.0f - textSize / 2.0f, textSize, TEXT_DARK);
 
+        // right side: next command, or the cause of a blocked move
+        std::string rightText = "Next: " + nextCommandText(game, robot);
+        Color rightColor = TEXT_DARK;
+        if (isBlocked) {
+            rightText = "Blocked: " + game.blockedCause[i];
+            rightColor = BAD_RED;
+        }
+        float rightX = bounds.x + bounds.width - reserve;
+        float rightSize = fitFontSize(rightText, reserve - 12.0f * gScale, textSize);
+        drawText(rightText, rightX, bounds.y + bounds.height / 2.0f - rightSize / 2.0f,
+                 rightSize, rightColor);
+
         // command chips
         float chipHeight = rowHeight * 0.64f;
         float chipY = bounds.y + (rowHeight - chipHeight) / 2.0f;
         float gap = 8.0f * gScale;
         float cursorX = bounds.x + headerWidth;
-        float rightLimit = bounds.x + bounds.width - 80.0f * gScale;   // room for "+N more"
+        float rightLimit = rightX - 70.0f * gScale;      // room for "+N more"
 
         if (robot.plan.empty()) {
             drawText("no commands", cursorX, bounds.y + rowHeight / 2.0f - textSize / 2.0f,
                      textSize, TEXT_LIGHT);
             continue;
         }
+
+        // how many commands have already left the queue
+        int done = started ? (int)robot.plan.size() - (int)robot.run.size() : 0;
 
         for (int j = 0; j < (int)robot.plan.size(); j++) {
             const Command& command = robot.plan[j];
@@ -665,14 +727,89 @@ void drawCommandRows(const Game& game, int selectedRobot,
                 break;
             }
 
+            bool isDone = (j < done);
+            bool isNext = (j == done);
+
             Color fill = command.isWait ? Color{225, 228, 233, 255} : Fade(color, 0.90f);
             Color labelColor = command.isWait ? TEXT_DARK : WHITE;
+            if (isDone) {                                 // already executed: faded
+                fill = Fade(fill, 0.35f);
+                labelColor = Fade(labelColor, 0.60f);
+            }
 
-            DrawRectangleRounded(makeRect(cursorX, chipY, chipWidth, chipHeight), 0.4f, 6, fill);
+            Rectangle chipRect = makeRect(cursorX, chipY, chipWidth, chipHeight);
+            DrawRectangleRounded(chipRect, 0.4f, 6, fill);
             drawTextCentered(label, cursorX + chipWidth / 2.0f, chipY + chipHeight / 2.0f,
                              textSize, labelColor);
+
+            if (isNext)                                   // next command: gold, red if blocked
+                DrawRectangleLinesEx(chipRect, 3.0f, isBlocked ? BAD_RED : gold);
 
             cursorX += chipWidth + gap;
         }
     }
+}
+
+//  button with enabled / active states
+void drawButtonState(Rectangle bounds, const char* label, bool enabled, bool active) {
+    if (enabled) {
+        drawButton(bounds, label);
+    }
+    else {
+        DrawRectangleRec(bounds, Color{236, 237, 240, 255});
+        DrawRectangleLinesEx(bounds, 1, Color{205, 208, 213, 255});
+        drawTextCentered(label, bounds.x + bounds.width / 2.0f, bounds.y + bounds.height / 2.0f,
+                         22.0f * gScale, Color{170, 174, 181, 255});
+    }
+
+    if (active)
+        DrawRectangleLinesEx(bounds, 3, Color{66, 133, 244, 255});
+}
+
+// recent events 
+void drawEventLog(const Game& game, float x, float y, float width, float height) {
+    drawText("Recent events", x, y, 24.0f * gScale, TEXT_DARK);
+
+    float boxY = y + 32.0f * gScale;
+    float boxHeight = height - 32.0f * gScale;
+    Rectangle box = makeRect(x, boxY, width, boxHeight);
+    DrawRectangleRec(box, Color{246, 247, 249, 255});
+    DrawRectangleLinesEx(box, 1, Color{200, 203, 208, 255});
+
+    float textSize = 16.0f * gScale;
+    float lineHeight = 20.0f * gScale;
+    int maxLines = (int)((boxHeight - 10.0f * gScale) / lineHeight);
+    int total = (int)game.log.size();
+
+    if (total == 0) {
+        drawText("No events yet. Press Run or Step.", x + 10.0f * gScale, boxY + 6.0f * gScale,
+                 textSize, TEXT_LIGHT);
+        return;
+    }
+
+    int first = std::max(0, total - maxLines);          // newest lines at the bottom
+    for (int i = first; i < total; i++) {
+        const std::string& line = game.log[i];
+        bool isBlockedLine = (line.find("blocked") != std::string::npos);
+
+        float size = fitFontSize(line, width - 20.0f * gScale, textSize);
+        drawText(line, x + 10.0f * gScale, boxY + 6.0f * gScale + (i - first) * lineHeight,
+                 size, isBlockedLine ? BAD_RED : TEXT_DARK);
+    }
+}
+
+// mission outcome banner
+void drawOutcomeBanner(const Game& game, float x, float y, float height) {
+    bool won = (game.result == Result::Won);
+    bool failed = (game.result == Result::Failed);
+    if (!won && !failed) return;
+
+    std::string text = won ? "MISSION COMPLETE - core delivered on tick " + std::to_string(game.tick)
+                           : "MISSION FAILED - deadline reached at tick " + std::to_string(game.tick);
+
+    float size = height * 0.5f;
+    float width = textWidth(text, size) + 30.0f * gScale;
+
+    DrawRectangleRounded(makeRect(x, y, width, height), 0.4f, 6, won ? GOOD_GREEN : BAD_RED);
+    drawTextCentered(text, x + width / 2.0f, y + height / 2.0f, size, WHITE);
 }

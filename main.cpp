@@ -5,17 +5,28 @@
 #include "renderer.h"
 using namespace std;
 
+static const float TICK_SECONDS = 0.5f;          // one tick every half second while running
+
 static string tileName(Position tile) {
     return string(1, (char)('A' + tile.col)) + to_string(tile.row + 1);
 }
 
-// Which robot is standing on this tile? Returns -1 if none.
+// Checks which robot is at this tile returns -1 if none.
 static int robotAtTile(const Game& game, Position tile) {
     for (int i = 0; i < 3; i++) {
         if (game.robots[i].pos == tile)
             return i;
     }
     return -1;
+}
+
+
+static string endMessage(const Game& game) {
+    if (game.result == Result::Won)
+        return "Mission complete! Press Reset to play again.";
+    if (game.result == Result::Failed)
+        return "Deadline reached. Press Reset, edit the plans, try again.";
+    return "";
 }
 
 // Load a generated mission. If all 100 attempts fail, fall back to the fixed map.
@@ -53,44 +64,55 @@ int main() {
     string message = "Click a robot to start planning.";
     int selectedRobot = -1;                      // 0 Engineer, 1 Scout, 2 Runner, -1 none
 
+    bool running = false;                        // true while the simulation clock is running
+    float tickTimer = 0.0f;                      // seconds collected towards the next tick
+
     while (!WindowShouldClose()) {
         updateUiScale();
         float scale = uiScale();
         float screenWidth = (float)GetScreenWidth();
         float screenHeight = (float)GetScreenHeight();
 
-        // ---------- right-hand panel layout ----------
+        // right-hand panel layout 
         float panelX = 0.66f * screenWidth;
         float panelWidth = 0.30f * screenWidth;
         float panelTop = 0.09f * screenHeight;
 
         Rectangle loadFixedButton = {panelX, panelTop, panelWidth, 44.0f * scale};
-        Rectangle seedBox         = {panelX + 70.0f * scale, panelTop + 56.0f * scale,
+        Rectangle seedBox         = {panelX + 60.0f * scale, panelTop + 56.0f * scale,
                                      140.0f * scale, 44.0f * scale};
-        Rectangle generateButton  = {panelX + 224.0f * scale, panelTop + 56.0f * scale,
-                                     panelWidth - 224.0f * scale, 44.0f * scale};
+        Rectangle generateButton  = {panelX + 210.0f * scale, panelTop + 56.0f * scale,
+                                     panelWidth - 190.0f * scale, 50.0f * scale};
         float messageY = panelTop + 110.0f * scale;
         float statusY  = panelTop + 140.0f * scale;
         float legendY  = statusY + 225.0f * scale;
 
-        // ---------- left-hand planning layout ----------
+        // left-hand layout: board, buttons, command rows, events 
         float leftX = 0.07f * screenWidth;
         float leftWidth = 0.54f * screenWidth;
-        float buttonY = 0.695f * screenHeight;
-        float buttonHeight = 0.055f * screenHeight;
-        float rowsY = 0.765f * screenHeight;
-        float rowHeight = 0.055f * screenHeight;
+        float controlsY = 0.58f * screenHeight;
+        float controlsHeight = 0.045f * screenHeight;
+        float rowsY = 0.635f * screenHeight;
+        float rowHeight = 0.045f * screenHeight;
+        float eventsY = 0.80f * screenHeight;
+        float eventsHeight = 0.185f * screenHeight;
 
-        Rectangle waitButton  = {leftX, buttonY, 120.0f * scale, buttonHeight};
-        Rectangle clearButton = {leftX + 134.0f * scale, buttonY, 170.0f * scale, buttonHeight};
+        float buttonGap = 8.0f * scale;
+        float buttonWidth = (leftWidth - 5.0f * buttonGap) / 6.0f;
+        Rectangle waitButton  = {leftX + 0 * (buttonWidth + buttonGap), controlsY, buttonWidth, controlsHeight};
+        Rectangle clearButton = {leftX + 1 * (buttonWidth + buttonGap), controlsY, buttonWidth, controlsHeight};
+        Rectangle runButton   = {leftX + 2 * (buttonWidth + buttonGap), controlsY, buttonWidth, controlsHeight};
+        Rectangle pauseButton = {leftX + 3 * (buttonWidth + buttonGap), controlsY, buttonWidth, controlsHeight};
+        Rectangle stepButton  = {leftX + 4 * (buttonWidth + buttonGap), controlsY, buttonWidth, controlsHeight};
+        Rectangle resetButton = {leftX + 5 * (buttonWidth + buttonGap), controlsY, buttonWidth, controlsHeight};
 
         BoardLayout layout = computeLayout(game.map);
-        bool planning = (game.result == Result::Planning);
 
-        // ---------- input ----------
+        // keyboard and seed box 
         if (IsKeyPressed(KEY_F11))
             ToggleFullscreen();
 
+        // Check mouse is on tile when clicked
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
             seedBoxFocused = CheckCollisionPointRec(GetMousePosition(), seedBox);
 
@@ -105,12 +127,15 @@ int main() {
                 seedText.pop_back();
         }
 
-        // map buttons (a new Game also clears the old plans)
+        //  map buttons (a new Game also clears the old plans)
+
         if (isClicked(loadFixedButton)) {
             game = Game(Map::fixedMap());
             mapDescription = "Fixed training map";
             message = "Fixed map loaded. Plans cleared.";
             selectedRobot = -1;
+            running = false;
+            tickTimer = 0.0f;
         }
 
         if (isClicked(generateButton)) {
@@ -120,13 +145,84 @@ int main() {
             else {
                 loadGeneratedMap(game, (unsigned int)stoul(seedText), mapDescription, message);
                 selectedRobot = -1;
+                running = false;
+                tickTimer = 0.0f;
             }
         }
 
-        // Wait and Clear Plan
+        // playback controls 
+        bool finished = (game.result == Result::Won || game.result == Result::Failed);
+
+        bool wantRun = isClicked(runButton);
+        bool wantPause = isClicked(pauseButton);
+        bool wantStep = isClicked(stepButton);
+        bool wantReset = isClicked(resetButton);
+
+        if (!seedBoxFocused) {
+            if (IsKeyPressed(KEY_SPACE)) {
+                if (running) wantPause = true;
+                else wantRun = true;
+            }
+            if (IsKeyPressed(KEY_S)) wantStep = true;
+            if (IsKeyPressed(KEY_R)) wantReset = true;
+        }
+
+        if (wantReset) {
+            game.reset();                        // same map, tick 0, plans kept
+            running = false;
+            tickTimer = 0.0f;                    // clear elapsed playback time
+            message = "Reset. You can edit the plans.";
+        }
+        else if (wantRun) {
+            if (finished) {
+                message = "Mission is over. Press Reset.";
+            }
+            else if (!running) {
+                running = true;                  // start, or resume with the current queues
+                message = "Running...";
+            }
+        }
+        else if (wantPause) {
+            if (running) {
+                running = false;                 // the timer keeps its value
+                message = "Paused. Step or Run to continue.";
+            }
+        }
+        else if (wantStep) {
+            if (finished) {
+                message = "Mission is over. Press Reset.";
+            }
+            else {
+                running = false;                 // Step always leaves the game paused
+                game.stepTick();
+                message = "Stepped to tick " + to_string(game.tick) + ".";
+                if (!endMessage(game).empty())
+                    message = endMessage(game);
+            }
+        }
+
+        //  simulation clock 
+        if (running) {
+            tickTimer += GetFrameTime();
+            while (running && tickTimer >= TICK_SECONDS) {
+                tickTimer -= TICK_SECONDS;
+                game.stepTick();
+
+                if (game.result == Result::Won || game.result == Result::Failed) {
+                    running = false;             // stop on victory or timeout
+                    tickTimer = 0.0f;
+                    message = endMessage(game);
+                }
+            }
+        }
+
+        //  planning: Wait, Clear Plan, mouse clicks 
+        bool planning = (game.result == Result::Planning && !running);
+
+        // Adding functions to different buttons
         if (isClicked(waitButton)) {
             if (!planning)
-                message = "Press R to reset before editing.";
+                message = "Press Reset to edit the plans.";
             else if (selectedRobot == -1)
                 message = "Select a robot first.";
             else {
@@ -137,7 +233,7 @@ int main() {
 
         if (isClicked(clearButton)) {
             if (!planning)
-                message = "Press R to reset before editing.";
+                message = "Press Reset to edit the plans.";
             else if (selectedRobot == -1)
                 message = "Select a robot first.";
             else {
@@ -146,7 +242,6 @@ int main() {
             }
         }
 
-        // mouse clicks on the command rows and on the board
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             Vector2 mouse = GetMousePosition();
 
@@ -160,13 +255,12 @@ int main() {
             Position tile;
             if (screenToTile(layout, game.map, mouse, tile)) {   // clicks outside the board are ignored
                 if (!planning) {
-                    message = "Press R to reset before editing.";
+                    message = "Press Reset to edit the plans.";
                 }
                 else {
                     int clickedRobot = robotAtTile(game, tile);
 
                     if (clickedRobot != -1 && clickedRobot != selectedRobot) {
-                        // click on a robot = select it
                         selectedRobot = clickedRobot;
                         message = game.robots[selectedRobot].roleName() + " selected. Click a tile.";
                     }
@@ -174,7 +268,6 @@ int main() {
                         message = "Click a robot first.";
                     }
                     else {
-                        // click on a tile = destination
                         Robot& robot = game.robots[selectedRobot];
                         int commandsBefore = (int)robot.plan.size();
 
@@ -199,40 +292,35 @@ int main() {
         if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
             selectedRobot = -1;
 
-        // TEMPORARY keys until Task 9: SPACE = step one tick, R = reset
-        if (!seedBoxFocused) {
-            if (IsKeyPressed(KEY_SPACE))
-                game.stepTick();                 // starts the run from the plans if still planning
-            if (IsKeyPressed(KEY_R)) {
-                game.reset();                    // plans are kept
-                message = "Reset. You can edit the plans.";
-            }
-        }
-
-        // ---------- draw ----------
+        //  draw Board 
         layout = computeLayout(game.map);        // the map may have changed this frame
+        bool canEdit = (game.result == Result::Planning && !running);
+        bool isFinished = (game.result == Result::Won || game.result == Result::Failed);
 
         BeginDrawing();
         ClearBackground(WHITE);
 
-        drawText("Core Relay", 0.04f * screenWidth, 0.02f * screenHeight, 44.0f * scale,
-                 Color{50, 54, 62, 255});
+        drawText("Core Relay", 0.04f * screenWidth, 0.02f * screenHeight, 44.0f * scale, Color{50, 54, 62, 255});
+        drawOutcomeBanner(game, 0.04f * screenWidth + 270.0f * scale, 0.022f * screenHeight, 44.0f * scale);
+
         drawBoard(game, layout, selectedRobot);
 
-        // planning controls and command rows
-        drawButton(waitButton, "Wait");
-        drawButton(clearButton, "Clear Plan");
-        string selectedText = "Selected: ";
-        selectedText += (selectedRobot == -1) ? "none" : game.robots[selectedRobot].roleName();
-        drawText(selectedText, leftX + 330.0f * scale,
-                 buttonY + buttonHeight / 2.0f - 11.0f * scale, 22.0f * scale, Color{50, 54, 62, 255});
+        // buttons under the board
+        drawButtonState(waitButton,  "Wait",       canEdit && selectedRobot != -1, false);
+        drawButtonState(clearButton, "Clear Plan", canEdit && selectedRobot != -1, false);
+        drawButtonState(runButton,   "Run",        !isFinished && !running, running);
+        drawButtonState(pauseButton, "Pause",      running, !running && game.result == Result::Running);
+        drawButtonState(stepButton,  "Step",       !isFinished, false);
+        drawButtonState(resetButton, "Reset",      true, false);
+
         drawCommandRows(game, selectedRobot, leftX, rowsY, leftWidth, rowHeight);
+        drawEventLog(game, leftX, eventsY, leftWidth, eventsHeight);
 
         // right-hand panel
-        drawButton(loadFixedButton, "Load Fixed Map");
+        drawButton(loadFixedButton, "Load 5x5 Board");
         drawText("Seed", panelX, seedBox.y + 10.0f * scale, 22.0f * scale, Color{115, 121, 131, 255});
         drawTextBox(seedBox, seedText, seedBoxFocused);
-        drawButton(generateButton, "Generate");
+        drawButton(generateButton, "Generate 7x7 Board");
         drawText(message, panelX, messageY, 18.0f * scale, Color{115, 121, 131, 255});
 
         drawStatusPanel(game, mapDescription, panelX, statusY);
@@ -240,7 +328,7 @@ int main() {
 
         drawText("Click a robot, then tiles. Right-click = deselect.", panelX,
                  screenHeight - 50.0f * scale, 15.0f * scale, Color{150, 154, 161, 255});
-        drawText("Temp: SPACE step, R reset, F11 full, ESC exit", panelX,
+        drawText("SPACE run/pause, S step, R reset, F11 full, ESC exit", panelX,
                  screenHeight - 28.0f * scale, 15.0f * scale, Color{150, 154, 161, 255});
         EndDrawing();
     }
