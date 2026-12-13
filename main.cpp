@@ -189,19 +189,91 @@
 //     return 0;
 // }
 
+// #include <iostream>
+// #include "maze.h"
+// #include "map.h"
+// using namespace std;
+
+// void printMaze(const Map& map) {
+//     for (int r = 0; r < map.rows; r++) {
+//         for (int c = 0; c < map.cols; c++) {
+//             if (map.terrain[r][c] == Terrain::Wall) cout << "# ";
+//             else cout << ". ";
+//         }
+//         cout << endl;
+//     }
+// }
+
+// int main() {
+//     unsigned int seed;
+//     cout << "Enter seed: ";
+//     cin >> seed;
+
+//     mt19937 rng(seed);          // one generator, created once
+
+//     Map maze;
+//     MazeInfo info;
+//     bool ok = generateMaze(maze, rng, info);
+
+//     printMaze(maze);
+//     cout << "Rooms visited: " << info.rooms << " (expected 9)" << endl;
+//     cout << "Passages carved: " << info.passages << " (expected 8)" << endl;
+//     cout << "Reachable floor tiles: " << info.reachable << " (expected 17)" << endl;
+//     cout << "Verification: " << (ok ? "PASSED" : "FAILED") << endl;
+
+//     // Same seed again must give the same maze
+//     mt19937 rng2(seed);
+//     Map maze2;
+//     MazeInfo info2;
+//     generateMaze(maze2, rng2, info2);
+//     cout << "Same seed gives same layout: "
+//          << (maze.terrain == maze2.terrain ? "yes" : "no") << endl;
+
+//     return 0;
+// }
+
 #include <iostream>
-#include "maze.h"
-#include "map.h"
+#include "generator.h"
 using namespace std;
 
-void printMaze(const Map& map) {
-    for (int r = 0; r < map.rows; r++) {
-        for (int c = 0; c < map.cols; c++) {
-            if (map.terrain[r][c] == Terrain::Wall) cout << "# ";
-            else cout << ". ";
+void printMission(const Map& map) {
+    for (int row = 0; row < map.rows; row++) {
+        for (int col = 0; col < map.cols; col++) {
+            Position tile;
+            tile.row = row;
+            tile.col = col;
+
+            char symbol = '.';
+            if (map.terrain[row][col] == Terrain::Wall) symbol = '#';
+            else if (tile == map.runnerStart)   symbol = 'R';
+            else if (tile == map.engineerStart) symbol = 'E';
+            else if (tile == map.scoutStart)    symbol = 'S';
+            else if (tile == map.plate)         symbol = 'P';
+            else if (tile == map.sw)            symbol = 'W';
+            else if (tile == map.gate)          symbol = 'G';
+            else if (tile == map.core)          symbol = 'C';
+            else if (tile == map.exitPos)       symbol = 'X';
+            else if (tile == map.cartPark)      symbol = 'K';
+
+            cout << symbol << ' ';
         }
         cout << endl;
     }
+    cout << "R runner  E engineer  S scout  P plate  W switch" << endl;
+    cout << "G gate  C core  X exit  K cart parking" << endl;
+}
+
+bool sameLayout(const Map& first, const Map& second) {
+    return first.terrain == second.terrain
+        && first.runnerStart == second.runnerStart
+        && first.engineerStart == second.engineerStart
+        && first.scoutStart == second.scoutStart
+        && first.plate == second.plate
+        && first.sw == second.sw
+        && first.gate == second.gate
+        && first.core == second.core
+        && first.exitPos == second.exitPos
+        && first.cartPark == second.cartPark;
 }
 
 int main() {
@@ -209,25 +281,41 @@ int main() {
     cout << "Enter seed: ";
     cin >> seed;
 
-    mt19937 rng(seed);          // one generator, created once
+    // ----- Normal generation -----
+    mt19937 rng(seed);
+    Map mission;
+    int attempt = 0;
 
-    Map maze;
-    MazeInfo info;
-    bool ok = generateMaze(maze, rng, info);
+    bool ok = generateMission(mission, rng, 100, attempt, false);
+    cout << "Seed: " << seed << endl;
+    if (ok) {
+        cout << "Accepted on attempt: " << attempt << endl;
+        printMission(mission);
+    }
+    else {
+        cout << "Generation failed after 100 attempts. Use the fixed map." << endl;
+    }
 
-    printMaze(maze);
-    cout << "Rooms visited: " << info.rooms << " (expected 9)" << endl;
-    cout << "Passages carved: " << info.passages << " (expected 8)" << endl;
-    cout << "Reachable floor tiles: " << info.reachable << " (expected 17)" << endl;
-    cout << "Verification: " << (ok ? "PASSED" : "FAILED") << endl;
-
-    // Same seed again must give the same maze
-    mt19937 rng2(seed);
-    Map maze2;
-    MazeInfo info2;
-    generateMaze(maze2, rng2, info2);
+    // ----- Same seed, same layout -----
+    mt19937 rngAgain(seed);
+    Map missionAgain;
+    int attemptAgain = 0;
+    generateMission(missionAgain, rngAgain, 100, attemptAgain, false);
     cout << "Same seed gives same layout: "
-         << (maze.terrain == maze2.terrain ? "yes" : "no") << endl;
+         << (sameLayout(mission, missionAgain) && attempt == attemptAgain ? "yes" : "no")
+         << endl;
+
+    // ----- Forced rejection (tests the failure branch) -----
+    mt19937 rngForced(seed);
+    Map forcedMap;
+    int forcedAttempt = 0;
+    bool forcedOk = generateMission(forcedMap, rngForced, 100, forcedAttempt, true);
+    cout << "Forced rejection returns: "
+         << (forcedOk ? "success (wrong)" : "failure (correct)") << endl;
+
+    // The fixed map is still available as the fallback
+    Map fixed = Map::fixedMap();
+    cout << "Fixed map fallback loaded: " << fixed.rows << "x" << fixed.cols << endl;
 
     return 0;
 }

@@ -4,8 +4,8 @@
 
 // BFS count floor tiles reachable from start
 static int countReachable(const Map& map, Position start) {
-    int dr[4] = {-1, 0, 1, 0};
-    int dc[4] = {0, 1, 0, -1};
+    int rowStep[4] = {-1, 0, 1, 0};
+    int colStep[4] = {0, 1, 0, -1};
 
     vector<vector<bool>> seen(map.rows, vector<bool>(map.cols, false));
     queue<Position> q;
@@ -20,8 +20,8 @@ static int countReachable(const Map& map, Position start) {
 
         for (int i = 0; i < 4; i++) {
             Position next;
-            next.row = cur.row + dr[i];
-            next.col = cur.col + dc[i];
+            next.row = cur.row + rowStep[i];
+            next.col = cur.col + colStep[i];
 
             if (map.isWall(next)) continue;
             if (seen[next.row][next.col]) continue;
@@ -56,8 +56,8 @@ bool generateMaze(Map& map, mt19937& rng, MazeInfo& info) {
     st.push(first);
 
     // Up, right, down, left, but two tiles away
-    int dr[4] = {-2, 0, 2, 0};
-    int dc[4] = {0, 2, 0, -2};
+    int rowStep[4] = {-2, 0, 2, 0};
+    int colStep[4] = {0, 2, 0, -2};
 
     // Repeat until the stack is empty
     while (!st.empty()) {
@@ -68,26 +68,29 @@ bool generateMaze(Map& map, mt19937& rng, MazeInfo& info) {
         vector<int> candidates;
 
         for (int i = 0; i < 4; i++) {
-            int nextrow = cur.row + dr[i];
-            int nextcolumn = cur.col + dc[i];
+            int nextrow = cur.row + rowStep[i];
+            int nextcolumn = cur.col + colStep[i];
 
+            // If next possible tile is out of board skip it
             if (nextrow < 1 || nextrow > 5 || nextcolumn < 1 || nextcolumn > 5) 
-                continue;   // keep the border
+                continue;   
+            // If tile is visited then skip it
             if (visited[nextrow][nextcolumn])
                 continue;
 
+            // Add next tile to the stack
             candidates.push_back(i);
         }
 
         if (!candidates.empty()) {
 
-            // Choose one randomly
+            // Choose one randomly from possible tile positions
             int pick = candidates[rng() % candidates.size()];
 
-            int nextrow = cur.row + dr[pick];
-            int nextcol = cur.col + dc[pick];
-            int wallRow = cur.row + dr[pick] / 2;     // the wall in between
-            int wallCol = cur.col + dc[pick] / 2;
+            int nextrow = cur.row + rowStep[pick];
+            int nextcol = cur.col + colStep[pick];
+            int wallRow = cur.row + rowStep[pick] / 2;     // the wall in between
+            int wallCol = cur.col + colStep[pick] / 2;
 
             // Carve the walls to create the room
             map.terrain[wallRow][wallCol] = Terrain::Floor;

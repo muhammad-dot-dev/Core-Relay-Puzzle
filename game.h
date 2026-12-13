@@ -14,6 +14,7 @@ public:
     int tick;
     Result result;
     vector<string> log;         // event history 
+    bool quiet = false;         // true means no console output
 
     Game(const Map& m);
 

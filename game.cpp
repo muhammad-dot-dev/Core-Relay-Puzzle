@@ -74,7 +74,8 @@ string Game::blockedReason(int i, Position target) const {
 void Game::addEvent(const string& text) {
     string line = "Tick " + to_string(tick) + " | " + text;
     log.push_back(line);
-    cout << line << endl;
+    if (!quiet)
+        cout << line << endl;
 }
 
 // run the front command of each robot from their queue
@@ -189,8 +190,12 @@ void Game::stepTick() {
     printState();
 }
 
+
 // console summary
 void Game::printState() const {
+
+    if(quiet)
+        return;
     cout << "   Engineer " << tileName(robots[0].pos)
          << " | Scout " << tileName(robots[1].pos)
          << " | Runner " << tileName(robots[2].pos)
