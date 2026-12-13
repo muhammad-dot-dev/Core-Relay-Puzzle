@@ -1,5 +1,6 @@
 #include "robot.h"
 
+
 Robot::Robot(Role r, Position s) {
     role = r;
     start = s;
@@ -17,6 +18,7 @@ Position Robot::plannedEnd() const {
 
 bool Robot::addRoute(const Map& map, Position goal) {
     vector<Position> path;
+    // Check user's plan is implementable or not
     if (!findPath(map, plannedEnd(), goal, path))
         return false;                 // rejected: plan stays unchanged
 
@@ -43,4 +45,17 @@ void Robot::startRun() {
     run = queue<Command>();           // empty the queue first
     for (int i = 0; i < (int)plan.size(); i++)
         run.push(plan[i]);
+}
+
+string Robot:: roleName(Role r) {
+    switch (r) {
+        case Role::Engineer: return "Engineer";
+        case Role::Scout:    return "Scout";
+        case Role::Runner:   return "Runner";
+    }
+    return "Unknown";
+}
+
+void Robot:: printRole(Role r) {
+    cout << roleName(r);
 }

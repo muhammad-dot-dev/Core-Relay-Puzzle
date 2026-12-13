@@ -1,6 +1,8 @@
 #pragma once
 #include <queue>
+#include "string"
 #include "pathfinding.h"
+#include <iostream>
 
 enum class Role { Engineer, Scout, Runner };
 
@@ -25,4 +27,6 @@ public:
     void addWait();                                // append one Wait
     void clearPlan();                              // empty the list
     void startRun();                               // copy plan into queue
+    string roleName(Role r);
+    void printRole(Role r);
 };

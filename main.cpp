@@ -38,23 +38,32 @@ int main() {
     printPath(map, {2, 0}, {9, 9});   // out of bounds
 
     cout << "____________Task 2_______________________" << endl;
-    Robot runner(Role::Runner, map.runnerStart);
 
-    runner.addRoute(map, {2, 4});
-    cout << "Moves after A3->E3: " << runner.plan.size() << endl;
+    Robot robots[3] = {
+        Robot(Role::Engineer, map.engineerStart),
+        Robot(Role::Scout,    map.scoutStart),
+        Robot(Role::Runner,   map.runnerStart)
+    };
 
-    runner.addWait();
-    cout << "Commands after Wait: " << runner.plan.size() << endl;
-    cout << "Planned end: " << label(runner.plannedEnd()) << endl;
 
-    bool ok = runner.addRoute(map, {1, 2});   // C2 is a wall
-    cout << "C2 accepted? " << ok << ", commands: " << runner.plan.size() << endl;
+    robots[0].addRoute(map, {1, 1});   // Engineer: B2
+    robots[0].addWait();
+    robots[0].addWait();
+    robots[0].addRoute(map, {1, 0});   // Engineer: A2
 
-    runner.addRoute(map, {2, 4});             // current endpoint
-    cout << "Commands after same tile: " << runner.plan.size() << endl;
+    robots[1].addRoute(map, {3, 1});   // Scout: B4
 
-    runner.startRun();
-    cout << "Queue size: " << runner.run.size() << endl;
+    robots[2].addRoute(map, {2, 4});   // Runner: B3, C3, D3, E3
+
+    // Start of a run: copy all three lists into their queues
+    for (int i = 0; i < 3; i++)
+        robots[i].startRun();
+
+    for (int i = 0; i < 3; i++){
+        robots[i].printRole(robots[i].role);
+        cout << " : plan size " << robots[i].plan.size() << ", queue size " << robots[i].run.size() << endl;
+    }
+
 
     return 0;
 }
