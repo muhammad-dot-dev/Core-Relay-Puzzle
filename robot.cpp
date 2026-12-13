@@ -41,14 +41,16 @@ void Robot::clearPlan() {
     plan.clear();
 }
 
+// Add the plan taken from command into run queue of each robot
 void Robot::startRun() {
     run = queue<Command>();           // empty the queue first
     for (int i = 0; i < (int)plan.size(); i++)
         run.push(plan[i]);
 }
 
-string Robot:: roleName(Role r) {
-    switch (r) {
+string Robot:: roleName() const {
+
+    switch (role) {
         case Role::Engineer: return "Engineer";
         case Role::Scout:    return "Scout";
         case Role::Runner:   return "Runner";
@@ -56,6 +58,6 @@ string Robot:: roleName(Role r) {
     return "Unknown";
 }
 
-void Robot:: printRole(Role r) {
-    cout << roleName(r);
+void Robot:: printRole() {
+    cout << roleName();
 }

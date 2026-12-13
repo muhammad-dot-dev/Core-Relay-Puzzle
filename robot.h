@@ -27,6 +27,6 @@ public:
     void addWait();                                // append one Wait
     void clearPlan();                              // empty the list
     void startRun();                               // copy plan into queue
-    string roleName(Role r);
-    void printRole(Role r);
+    string roleName() const;
+    void printRole();
 };
