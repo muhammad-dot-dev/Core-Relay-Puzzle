@@ -9,18 +9,30 @@ struct BoardLayout {
     int tileSize;    // size of one tile in pixels
 };
 
-
-void loadUiFont();                 // call once, after InitWindow
-void unloadUiFont();               // call once, before CloseWindow
-void updateUiScale();              // call every frame (screen size can change)
-float uiScale();                   // 1.0 at 1280x720, bigger on larger screens
+// ---------- font and scaling ----------
+void loadUiFont();
+void unloadUiFont();
+void updateUiScale();
+float uiScale();
 
 void drawText(const std::string& text, float x, float y, float size, Color color);
 float textWidth(const std::string& text, float size);
 
-//drawing
+// ---------- board ----------
 BoardLayout computeLayout(const Map& map);
-void drawBoard(const Game& game, const BoardLayout& layout);
+
+// Converts a mouse position to a tile. Returns false if the click is outside the board.
+bool screenToTile(const BoardLayout& layout, const Map& map, Vector2 mouse, Position& tile);
+
+// selectedRobot: 0, 1, 2, or -1 for none
+void drawBoard(const Game& game, const BoardLayout& layout, int selectedRobot);
+
+// ---------- command rows ----------
+Rectangle commandRowBounds(int robotIndex, float x, float y, float width, float rowHeight);
+void drawCommandRows(const Game& game, int selectedRobot,
+                     float x, float y, float width, float rowHeight);
+
+// ---------- panels and widgets ----------
 void drawStatusPanel(const Game& game, const std::string& mapDescription, float panelX, float panelY);
 void drawLegend(float legendX, float legendY);
 

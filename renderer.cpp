@@ -286,14 +286,14 @@ static void drawRobot(const Robot& robot, const BoardLayout& layout, bool carryi
 
 // ---------- layout ----------
 BoardLayout computeLayout(const Map& map) {
-    // The board lives in the left part of the screen
+    // The board lives in the upper-left part of the screen
     float screenWidth = (float)GetScreenWidth();
     float screenHeight = (float)GetScreenHeight();
 
     float areaX = 0.07f * screenWidth;
-    float areaY = 0.14f * screenHeight;
+    float areaY = 0.12f * screenHeight;
     float areaWidth = 0.54f * screenWidth;
-    float areaHeight = 0.78f * screenHeight;
+    float areaHeight = 0.56f * screenHeight;
 
     BoardLayout layout;
     layout.tileSize = (int)std::min(areaWidth / map.cols, areaHeight / map.rows);
@@ -302,8 +302,80 @@ BoardLayout computeLayout(const Map& map) {
     return layout;
 }
 
+// ---------- mouse position to tile ----------
+bool screenToTile(const BoardLayout& layout, const Map& map, Vector2 mouse, Position& tile) {
+    // 1. Subtract the board origin
+    float relativeX = mouse.x - layout.originX;
+    float relativeY = mouse.y - layout.originY;
+
+    // 2. Check the click is inside the board BEFORE converting
+    //    (a cast to int rounds toward zero, so negatives must be rejected first)
+    if (relativeX < 0 || relativeY < 0)
+        return false;
+
+    // 3. Divide by the tile size and round down: x gives the column, y gives the row
+    int column = (int)(relativeX / layout.tileSize);
+    int row = (int)(relativeY / layout.tileSize);
+
+    if (column >= map.cols || row >= map.rows)
+        return false;
+
+    tile.row = row;
+    tile.col = column;
+    return true;
+}
+
+// ---------- planned routes ----------
+static Vector2 tileCenter(const BoardLayout& layout, Position tile, float offset) {
+    float s = (float)layout.tileSize;
+    return makePoint(layout.originX + tile.col * s + s / 2.0f + offset,
+                     layout.originY + tile.row * s + s / 2.0f + offset);
+}
+
+// badgesPass = false draws the lines (under the robots).
+// badgesPass = true draws the numbered badges for the selected robot (over the robots).
+static void drawRoute(const Robot& robot, int robotIndex, const BoardLayout& layout,
+                      bool selected, bool badgesPass) {
+    float s = (float)layout.tileSize;
+    float offset = (robotIndex - 1) * 0.07f * s;     // keeps the three routes from overlapping
+    Color color = robotColor(robot.role);
+    if (!selected) color = Fade(color, 0.55f);
+    float thickness = (selected ? 0.10f : 0.05f) * s;
+
+    float badgeShiftX[4] = {-0.20f, 0.20f, -0.20f, 0.20f};
+    float badgeShiftY[4] = {-0.20f, -0.20f, 0.20f, 0.20f};
+
+    Position current = robot.start;
+    Vector2 previousPoint = tileCenter(layout, current, offset);
+
+    for (int i = 0; i < (int)robot.plan.size(); i++) {
+        const Command& command = robot.plan[i];
+
+        if (!command.isWait) {
+            Vector2 nextPoint = tileCenter(layout, command.target, offset);
+            if (!badgesPass) {
+                DrawLineEx(previousPoint, nextPoint, thickness, color);
+                DrawCircleV(nextPoint, thickness * 0.7f, color);
+            }
+            previousPoint = nextPoint;
+            current = command.target;
+        }
+
+        if (badgesPass && selected) {
+            Vector2 center = tileCenter(layout, current, offset);
+            center.x += badgeShiftX[i % 4] * s;
+            center.y += badgeShiftY[i % 4] * s;
+
+            Color fill = command.isWait ? Color{255, 236, 170, 255} : WHITE;
+            DrawCircleV(center, 0.14f * s, fill);
+            DrawCircleLines((int)center.x, (int)center.y, 0.14f * s, color);
+            drawTextCentered(std::to_string(i + 1), center.x, center.y, 0.18f * s, TEXT_DARK);
+        }
+    }
+}
+
 // ---------- the board ----------
-void drawBoard(const Game& game, const BoardLayout& layout) {
+void drawBoard(const Game& game, const BoardLayout& layout, int selectedRobot) {
     const Map& map = game.map;
     float s = (float)layout.tileSize;
     int boardWidth = layout.tileSize * map.cols;
@@ -364,6 +436,16 @@ void drawBoard(const Game& game, const BoardLayout& layout) {
                                   (float)boardWidth + 8, (float)boardHeight + 8),
                          4, Color{120, 124, 132, 255});
 
+    // hovered tile while a robot is selected (red over a wall)
+    Position hovered;
+    if (selectedRobot != -1 && screenToTile(layout, map, GetMousePosition(), hovered)) {
+        Color hoverColor = map.isWall(hovered) ? BAD_RED : robotColor(game.robots[selectedRobot].role);
+        Rectangle hoverRect = makeRect(layout.originX + hovered.col * s,
+                                       layout.originY + hovered.row * s, s, s);
+        DrawRectangleRec(hoverRect, Fade(hoverColor, 0.22f));
+        DrawRectangleLinesEx(hoverRect, 3, hoverColor);
+    }
+
     // core on the floor (until the Runner picks it up)
     if (!game.hasCore) {
         float coreX = layout.originX + map.core.col * s + s / 2.0f;
@@ -375,11 +457,30 @@ void drawBoard(const Game& game, const BoardLayout& layout) {
     drawCartIcon(layout.originX + game.cart.col * s, layout.originY + game.cart.row * s,
                  s, cartIsMoving);
 
+    // planned route lines (under the robots)
+    for (int i = 0; i < 3; i++)
+        drawRoute(game.robots[i], i, layout, i == selectedRobot, false);
+
+    // selection highlight (gold tile outline and ring around the robot)
+    if (selectedRobot != -1) {
+        const Robot& chosen = game.robots[selectedRobot];
+        float tileX = layout.originX + chosen.pos.col * s;
+        float tileY = layout.originY + chosen.pos.row * s;
+        Color gold = {255, 196, 0, 255};
+
+        DrawRectangleLinesEx(makeRect(tileX, tileY, s, s), 4, gold);
+        DrawRing(makePoint(tileX + s / 2.0f, tileY + s / 2.0f),
+                 0.37f * s, 0.45f * s, 0.0f, 360.0f, 48, gold);
+    }
+
     // robots on top (index 2 is the Runner)
     for (int i = 0; i < 3; i++)
         drawRobot(game.robots[i], layout, i == 2 && game.hasCore);
-}
 
+    // numbered badges for the selected robot's route
+    if (selectedRobot != -1)
+        drawRoute(game.robots[selectedRobot], selectedRobot, layout, true, true);
+}
 // ---------- status panel ----------
 static void drawInfoLine(const std::string& label, const std::string& value,
                          float x, float y, Color valueColor) {
@@ -507,4 +608,71 @@ void drawTextBox(Rectangle bounds, const std::string& text, bool focused) {
     float size = 22.0f * gScale;
     drawText(shown, bounds.x + 10.0f * gScale, bounds.y + bounds.height / 2.0f - size / 2.0f,
              size, TEXT_DARK);
+}   
+
+
+// ---------- command rows ----------
+Rectangle commandRowBounds(int robotIndex, float x, float y, float width, float rowHeight) {
+    return makeRect(x, y + robotIndex * (rowHeight + 5.0f * gScale), width, rowHeight);
+}
+
+void drawCommandRows(const Game& game, int selectedRobot,
+                     float x, float y, float width, float rowHeight) {
+    float textSize = rowHeight * 0.48f;
+
+    // Same header width for every row so the chips line up
+    float headerWidth = rowHeight * 0.95f + textWidth("Engineer", textSize) + 16.0f * gScale;
+
+    for (int i = 0; i < 3; i++) {
+        const Robot& robot = game.robots[i];
+        Rectangle bounds = commandRowBounds(i, x, y, width, rowHeight);
+        bool selected = (i == selectedRobot);
+        Color color = robotColor(robot.role);
+
+        // row background
+        DrawRectangleRec(bounds, selected ? Fade(color, 0.12f) : Color{246, 247, 249, 255});
+        DrawRectangleLinesEx(bounds, selected ? 3.0f : 1.0f,
+                             selected ? color : Color{200, 203, 208, 255});
+
+        // robot dot and name
+        DrawCircleV(makePoint(bounds.x + rowHeight * 0.5f, bounds.y + rowHeight / 2.0f),
+                    rowHeight * 0.26f, color);
+        drawText(robot.roleName(), bounds.x + rowHeight * 0.95f,
+                 bounds.y + rowHeight / 2.0f - textSize / 2.0f, textSize, TEXT_DARK);
+
+        // command chips
+        float chipHeight = rowHeight * 0.64f;
+        float chipY = bounds.y + (rowHeight - chipHeight) / 2.0f;
+        float gap = 8.0f * gScale;
+        float cursorX = bounds.x + headerWidth;
+        float rightLimit = bounds.x + bounds.width - 80.0f * gScale;   // room for "+N more"
+
+        if (robot.plan.empty()) {
+            drawText("no commands", cursorX, bounds.y + rowHeight / 2.0f - textSize / 2.0f,
+                     textSize, TEXT_LIGHT);
+            continue;
+        }
+
+        for (int j = 0; j < (int)robot.plan.size(); j++) {
+            const Command& command = robot.plan[j];
+            std::string label = command.isWait ? "Wait" : tileLabel(command.target);
+            float chipWidth = textWidth(label, textSize) + 18.0f * gScale;
+
+            if (cursorX + chipWidth > rightLimit) {
+                int hidden = (int)robot.plan.size() - j;
+                drawText("+" + std::to_string(hidden) + " more", cursorX,
+                         bounds.y + rowHeight / 2.0f - textSize / 2.0f, textSize, TEXT_LIGHT);
+                break;
+            }
+
+            Color fill = command.isWait ? Color{225, 228, 233, 255} : Fade(color, 0.90f);
+            Color labelColor = command.isWait ? TEXT_DARK : WHITE;
+
+            DrawRectangleRounded(makeRect(cursorX, chipY, chipWidth, chipHeight), 0.4f, 6, fill);
+            drawTextCentered(label, cursorX + chipWidth / 2.0f, chipY + chipHeight / 2.0f,
+                             textSize, labelColor);
+
+            cursorX += chipWidth + gap;
+        }
+    }
 }
