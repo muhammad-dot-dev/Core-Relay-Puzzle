@@ -51,7 +51,6 @@ static void loadGeneratedMap(Game& game, unsigned int seed,
 }
 
 int main() {
-    
     SetConfigFlags(FLAG_FULLSCREEN_MODE);
     InitWindow(0, 0, "Core Relay");
     SetTargetFPS(60);
