@@ -15,6 +15,9 @@ public:
     Result result;
     vector<string> log;         // event history 
     bool quiet = false;         // true means no console output
+    bool blocked[3];            // did robot i have a blocked Move this tick?
+    Position blockedTarget[3];  // the tile it could not enter
+    string blockedCause[3];     // why (closed gate, wall, occupied by ...)
 
     Game(const Map& m);
 
