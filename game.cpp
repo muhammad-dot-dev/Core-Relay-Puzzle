@@ -27,6 +27,8 @@ void Game::reset() {
     for (int i = 0; i < 3; i++) {
         robots[i].pos = robots[i].start;
         robots[i].run = queue<Command>();     // empty the queue, plan is NOT touched
+        blocked[i] = false;
+        blockedCause[i] = "";
     }
     cart = map.cartPark;
     cartFrozen = false;
@@ -104,6 +106,9 @@ void Game::moveRobot(int i) {
     if (reason != "") {
         addEvent(robo + " at " + tileName(r.pos) + " | " + tileName(c.target)
                  + " blocked by " + reason + " | Move retained");
+        blocked[i] = true;
+        blockedTarget[i] = c.target;
+        blockedCause[i] = reason;
         return;                               // Move stays at the front of the queue
     }
 
@@ -167,6 +172,8 @@ void Game::stepTick() {
         startRun();                           // build the queues first
 
     tick++;
+    for (int i = 0; i < 3; i++)
+        blocked[i] = false;                   // forget last tick's blocked moves
 
     moveRobot(0);                             // Engineer
     moveRobot(1);                             // Scout
